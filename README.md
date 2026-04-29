@@ -127,6 +127,29 @@ CLI flags override env vars. Run `python scripts/generate_image.py --help` for t
 | `gpt-image-2-medium` | `medium` |
 | `gpt-image-2-high` | `high` |
 
+### Why `OPENAI_IMAGE_MODEL` and `OPENAI_IMAGE_API_MODEL` are separate
+
+These two variables look similar but live at different layers:
+
+- `OPENAI_IMAGE_MODEL` is the **skill-level tier** (`gpt-image-2-low|medium|high`). The script reads it locally to derive the `quality` field.
+- `OPENAI_IMAGE_API_MODEL` is the literal `model` string sent in the HTTP request body to the provider.
+
+Two common combinations:
+
+```bash
+# Canonical OpenAI: model is gpt-image-2, quality is a separate field
+OPENAI_IMAGE_MODEL="gpt-image-2-medium"
+OPENAI_IMAGE_API_MODEL="gpt-image-2"
+
+# Proxies that bake the tier into the model name and ignore quality
+OPENAI_IMAGE_MODEL="gpt-image-2-medium"
+OPENAI_IMAGE_API_MODEL="gpt-image-2-medium"
+```
+
+The earlier *Direct CLI* example uses the second form because it targets a proxy.
+
+### Endpoint troubleshooting
+
 If `/v1/models` lists a model but generation fails with `endpoint not supported`, switch `OPENAI_IMAGE_API_MODE` from `images` to `responses`.
 
 ## Installing From a GitHub URL (Agent Workflow)
