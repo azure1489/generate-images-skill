@@ -117,5 +117,60 @@ class ResolveInputImageDataUrl(unittest.TestCase):
         self.assertEqual(mime, "image/png")
 
 
+from unittest import mock
+import io
+
+
+class _FakeHttpResponse:
+    def __init__(self, body: bytes, content_type: str = "image/png"):
+        self._body = body
+        self.headers = {"Content-Type": content_type}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self._body
+
+
+class ResolveInputImageHttp(unittest.TestCase):
+    def test_http_url_uses_content_type(self):
+        with mock.patch.object(
+            generate_image, "urlopen",
+            return_value=_FakeHttpResponse(b"\xff\xd8\xff\xe0raw", content_type="image/jpeg"),
+        ):
+            raw, mime, filename = generate_image._resolve_input_image("https://example.com/foo.jpg")
+        self.assertEqual(raw, b"\xff\xd8\xff\xe0raw")
+        self.assertEqual(mime, "image/jpeg")
+        self.assertEqual(filename, "foo.jpg")
+
+    def test_http_url_falls_back_to_sniff_when_content_type_missing(self):
+        with mock.patch.object(
+            generate_image, "urlopen",
+            return_value=_FakeHttpResponse(PNG_BYTES, content_type=""),
+        ):
+            _, mime, _ = generate_image._resolve_input_image("https://example.com/x.png")
+        self.assertEqual(mime, "image/png")
+
+    def test_http_url_with_empty_path_uses_remote_fallback_filename(self):
+        with mock.patch.object(
+            generate_image, "urlopen",
+            return_value=_FakeHttpResponse(PNG_BYTES, content_type="image/png"),
+        ):
+            _, _, filename = generate_image._resolve_input_image("https://example.com/")
+        self.assertEqual(filename, "remote.png")
+
+    def test_http_url_unknown_mime_errors(self):
+        with mock.patch.object(
+            generate_image, "urlopen",
+            return_value=_FakeHttpResponse(b"garbage", content_type="application/octet-stream"),
+        ):
+            with self.assertRaises(generate_image.ImageGenError):
+                generate_image._resolve_input_image("https://example.com/x.bin")
+
+
 if __name__ == "__main__":
     unittest.main()

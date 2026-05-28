@@ -113,6 +113,32 @@ def _resolve_local_path(spec: str) -> Tuple[bytes, str, str]:
     return raw, mime, path.name
 
 
+def _resolve_http_url(spec: str) -> Tuple[bytes, str, str]:
+    req = Request(spec, headers={"User-Agent": "generate-images-skill"})
+    try:
+        with urlopen(req, timeout=60) as resp:
+            raw = resp.read()
+            ct = (resp.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+    except HTTPError as exc:
+        raise ImageGenError(f"failed to fetch input image ({exc.code}): {spec}") from exc
+    except URLError as exc:
+        raise ImageGenError(f"failed to fetch input image: {exc}") from exc
+
+    mime = ct if ct.startswith("image/") else None
+    if not mime:
+        mime = _sniff_image_mime(raw)
+    if not mime:
+        raise ImageGenError(f"unsupported image type from URL: {spec}")
+
+    path_basename = Path(urlsplit(spec).path).name
+    if not path_basename:
+        ext = _MIME_FILENAME_EXT.get(mime, "bin")
+        filename = f"remote.{ext}"
+    else:
+        filename = path_basename
+    return raw, mime, filename
+
+
 class ImageGenError(RuntimeError):
     def __init__(self, message: str, *, status: Optional[int] = None, body: Any = None):
         super().__init__(message)
@@ -373,10 +399,6 @@ def _generate_responses_endpoint(
         "image_source": "responses_image_generation",
         "events_tail": events[-12:],
     }
-
-
-def _resolve_http_url(spec: str) -> Tuple[bytes, str, str]:
-    raise ImageGenError("http(s) input images not yet implemented")
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
