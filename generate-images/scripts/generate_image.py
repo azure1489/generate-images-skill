@@ -657,6 +657,7 @@ def main(argv: list[str]) -> None:
     size = SIZES[args.aspect]
     output_dir = Path(args.output_dir).expanduser() if args.output_dir else None
 
+    input_images: list = []
     try:
         input_images = [_resolve_input_image(spec) for spec in args.input_image]
     except ImageGenError as exc:
