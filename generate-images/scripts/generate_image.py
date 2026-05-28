@@ -88,13 +88,14 @@ def _resolve_data_url(spec: str) -> Tuple[bytes, str, str]:
     head, _, payload = spec[len("data:"):].partition(",")
     if not payload:
         raise ImageGenError("invalid data: URL (no payload)")
-    if ";base64" not in head:
+    params = [p.strip() for p in head.split(";")]
+    if "base64" not in params[1:]:
         raise ImageGenError("invalid data: URL (only ;base64 is supported)")
-    mime = head.split(";", 1)[0].strip() or "application/octet-stream"
+    mime = params[0] or "application/octet-stream"
     if not mime.startswith("image/"):
         raise ImageGenError(f"data: URL is not an image (mime={mime})")
     try:
-        raw = base64.b64decode(payload, validate=False)
+        raw = base64.b64decode(payload, validate=True)
     except Exception as exc:
         raise ImageGenError(f"data: URL base64 decode failed: {exc}") from exc
     ext = _MIME_FILENAME_EXT.get(mime, "bin")

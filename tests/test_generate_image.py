@@ -101,6 +101,21 @@ class ResolveInputImageDataUrl(unittest.TestCase):
         self.assertEqual(mime, "image/weirdformat")
         self.assertEqual(filename, "inline.bin")
 
+    def test_data_url_rejects_base64_substring_false_positive(self):
+        with self.assertRaises(generate_image.ImageGenError):
+            generate_image._resolve_input_image("data:image/png;base64-strict,iVBOR")
+
+    def test_data_url_rejects_malformed_base64(self):
+        with self.assertRaises(generate_image.ImageGenError):
+            generate_image._resolve_input_image("data:image/png;base64,!!!not-valid-b64!!!")
+
+    def test_data_url_accepts_extra_params_before_base64(self):
+        payload = base64.b64encode(PNG_BYTES).decode("ascii")
+        spec = f"data:image/png;charset=utf-8;base64,{payload}"
+        raw, mime, _ = generate_image._resolve_input_image(spec)
+        self.assertEqual(raw, PNG_BYTES)
+        self.assertEqual(mime, "image/png")
+
 
 if __name__ == "__main__":
     unittest.main()
