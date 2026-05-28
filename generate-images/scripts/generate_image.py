@@ -53,6 +53,65 @@ def _sniff_image_mime(data: bytes) -> Optional[str]:
     return None
 
 
+_SUFFIX_MIME_FALLBACK = {
+    ".heic": "image/heic",
+    ".heif": "image/heic",
+    ".bmp": "image/bmp",
+    ".tif": "image/tiff",
+    ".tiff": "image/tiff",
+}
+
+_MIME_FILENAME_EXT = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/heic": "heic",
+    "image/bmp": "bmp",
+    "image/tiff": "tiff",
+}
+
+
+def _resolve_input_image(spec: str) -> Tuple[bytes, str, str]:
+    """Return (raw_bytes, mime, filename) for one --input-image spec.
+
+    Sources: local file path, http(s) URL, or data: URL. Raises ImageGenError on failure.
+    """
+    if spec.startswith("data:"):
+        return _resolve_data_url(spec)
+    if spec.startswith("http://") or spec.startswith("https://"):
+        return _resolve_http_url(spec)
+    return _resolve_local_path(spec)
+
+
+def _resolve_data_url(spec: str) -> Tuple[bytes, str, str]:
+    head, _, payload = spec[len("data:"):].partition(",")
+    if not payload:
+        raise ImageGenError("invalid data: URL (no payload)")
+    if ";base64" not in head:
+        raise ImageGenError("invalid data: URL (only ;base64 is supported)")
+    mime = head.split(";", 1)[0].strip() or "application/octet-stream"
+    if not mime.startswith("image/"):
+        raise ImageGenError(f"data: URL is not an image (mime={mime})")
+    try:
+        raw = base64.b64decode(payload, validate=False)
+    except Exception as exc:
+        raise ImageGenError(f"data: URL base64 decode failed: {exc}") from exc
+    ext = _MIME_FILENAME_EXT.get(mime, "bin")
+    return raw, mime, f"inline.{ext}"
+
+
+def _resolve_local_path(spec: str) -> Tuple[bytes, str, str]:
+    path = Path(spec).expanduser()
+    if not path.is_file():
+        raise ImageGenError(f"input image not found: {spec}")
+    raw = path.read_bytes()
+    mime = _sniff_image_mime(raw) or _SUFFIX_MIME_FALLBACK.get(path.suffix.lower())
+    if not mime:
+        raise ImageGenError(f"unsupported image type: {spec}")
+    return raw, mime, path.name
+
+
 class ImageGenError(RuntimeError):
     def __init__(self, message: str, *, status: Optional[int] = None, body: Any = None):
         super().__init__(message)
@@ -313,6 +372,10 @@ def _generate_responses_endpoint(
         "image_source": "responses_image_generation",
         "events_tail": events[-12:],
     }
+
+
+def _resolve_http_url(spec: str) -> Tuple[bytes, str, str]:
+    raise ImageGenError("http(s) input images not yet implemented")
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:

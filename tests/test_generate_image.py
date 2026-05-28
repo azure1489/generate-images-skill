@@ -1,7 +1,13 @@
+import base64
+import tempfile
 import unittest
+from pathlib import Path
 
 import conftest_path  # pyright: ignore[reportUnusedImport]
 import generate_image  # pyright: ignore[reportUnusedImport]
+
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16  # minimal sniffable PNG-ish bytes
 
 
 class SmokeImport(unittest.TestCase):
@@ -30,6 +36,70 @@ class SniffImageMime(unittest.TestCase):
 
     def test_unknown_returns_none(self):
         self.assertIsNone(generate_image._sniff_image_mime(b"not-an-image-header"))
+
+
+class ResolveInputImageLocal(unittest.TestCase):
+    def test_local_png_path(self):
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+            f.write(PNG_BYTES)
+            path = f.name
+        try:
+            raw, mime, filename = generate_image._resolve_input_image(path)
+            self.assertEqual(raw, PNG_BYTES)
+            self.assertEqual(mime, "image/png")
+            self.assertEqual(filename, Path(path).name)
+        finally:
+            Path(path).unlink()
+
+    def test_local_heic_falls_back_to_suffix(self):
+        with tempfile.NamedTemporaryFile(suffix=".heic", delete=False) as f:
+            f.write(b"\x00\x00\x00\x20ftypheic")  # not in sniff table
+            path = f.name
+        try:
+            _, mime, _ = generate_image._resolve_input_image(path)
+            self.assertEqual(mime, "image/heic")
+        finally:
+            Path(path).unlink()
+
+    def test_local_unknown_format_errors(self):
+        with tempfile.NamedTemporaryFile(suffix=".xyz", delete=False) as f:
+            f.write(b"garbage")
+            path = f.name
+        try:
+            with self.assertRaises(generate_image.ImageGenError) as ctx:
+                generate_image._resolve_input_image(path)
+            self.assertIn("unsupported image type", str(ctx.exception))
+        finally:
+            Path(path).unlink()
+
+    def test_local_missing_path_errors(self):
+        with self.assertRaises(generate_image.ImageGenError):
+            generate_image._resolve_input_image("/nonexistent/path/to/nowhere.png")
+
+
+class ResolveInputImageDataUrl(unittest.TestCase):
+    def test_data_url_png(self):
+        payload = base64.b64encode(PNG_BYTES).decode("ascii")
+        spec = f"data:image/png;base64,{payload}"
+        raw, mime, filename = generate_image._resolve_input_image(spec)
+        self.assertEqual(raw, PNG_BYTES)
+        self.assertEqual(mime, "image/png")
+        self.assertEqual(filename, "inline.png")
+
+    def test_data_url_without_base64_errors(self):
+        with self.assertRaises(generate_image.ImageGenError):
+            generate_image._resolve_input_image("data:image/png,raw-bytes")
+
+    def test_data_url_non_image_errors(self):
+        with self.assertRaises(generate_image.ImageGenError):
+            generate_image._resolve_input_image("data:text/plain;base64,aGVsbG8=")
+
+    def test_data_url_unknown_subtype_filename(self):
+        payload = base64.b64encode(PNG_BYTES).decode("ascii")
+        spec = f"data:image/weirdformat;base64,{payload}"
+        _, mime, filename = generate_image._resolve_input_image(spec)
+        self.assertEqual(mime, "image/weirdformat")
+        self.assertEqual(filename, "inline.bin")
 
 
 if __name__ == "__main__":
