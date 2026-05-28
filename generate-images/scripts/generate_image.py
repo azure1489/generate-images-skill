@@ -40,6 +40,14 @@ SIZES = {
 }
 
 
+def _looks_like_size(value: str) -> bool:
+    """True if value is WIDTHxHEIGHT with positive integers."""
+    parts = value.split("x")
+    if len(parts) != 2:
+        return False
+    return all(p.isdigit() and int(p) > 0 for p in parts)
+
+
 def _sniff_image_mime(data: bytes) -> Optional[str]:
     """Return image MIME from magic bytes, or None if unknown."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -617,6 +625,13 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate an image and save it to disk.")
     parser.add_argument("--prompt", required=True, help="Text prompt to render.")
     parser.add_argument("--aspect", choices=sorted(SIZES), default=os.getenv("OPENAI_IMAGE_ASPECT", "landscape"))
+    parser.add_argument(
+        "--size",
+        default=None,
+        metavar="WxH",
+        help="Explicit WIDTHxHEIGHT (e.g. 2048x1024). Overrides --aspect when both are given. "
+             "Provider must accept the value.",
+    )
     parser.add_argument("--api-key", default=os.getenv("OPENAI_IMAGE_API_KEY") or os.getenv("OPENAI_API_KEY"))
     parser.add_argument("--base-url", default=os.getenv("OPENAI_IMAGE_BASE_URL") or os.getenv("OPENAI_IMAGE_API_URL") or "https://api.openai.com/v1")
     parser.add_argument("--model", default=os.getenv("OPENAI_IMAGE_MODEL", DEFAULT_MODEL), help="Skill tier model.")
@@ -654,7 +669,16 @@ def main(argv: list[str]) -> None:
     model = args.model if args.model in MODELS else DEFAULT_MODEL
     quality = MODELS[model]["quality"]
     base_url = _normalize_base_url(args.base_url)
-    size = SIZES[args.aspect]
+    if args.size is not None:
+        if not _looks_like_size(args.size):
+            _print_json({
+                "success": False,
+                "error_type": "invalid_size",
+                "error": f"Invalid --size {args.size!r}; expected WIDTHxHEIGHT (positive integers).",
+            }, exit_code=2)
+        size = args.size
+    else:
+        size = SIZES[args.aspect]
     output_dir = Path(args.output_dir).expanduser() if args.output_dir else None
 
     input_images: list = []

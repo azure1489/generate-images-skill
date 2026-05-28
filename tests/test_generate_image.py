@@ -16,6 +16,29 @@ class SmokeImport(unittest.TestCase):
         self.assertTrue(hasattr(generate_image, "main"))
 
 
+class LooksLikeSize(unittest.TestCase):
+    def test_valid_square(self):
+        self.assertTrue(generate_image._looks_like_size("1024x1024"))
+
+    def test_valid_landscape_arbitrary(self):
+        self.assertTrue(generate_image._looks_like_size("2048x768"))
+
+    def test_missing_separator(self):
+        self.assertFalse(generate_image._looks_like_size("1024"))
+
+    def test_negative_rejected(self):
+        self.assertFalse(generate_image._looks_like_size("-1024x768"))
+
+    def test_zero_rejected(self):
+        self.assertFalse(generate_image._looks_like_size("0x512"))
+
+    def test_non_numeric(self):
+        self.assertFalse(generate_image._looks_like_size("largex768"))
+
+    def test_extra_segment(self):
+        self.assertFalse(generate_image._looks_like_size("1024x768x1"))
+
+
 class SniffImageMime(unittest.TestCase):
     def test_png(self):
         self.assertEqual(generate_image._sniff_image_mime(b"\x89PNG\r\n\x1a\nrest"), "image/png")

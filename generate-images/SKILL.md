@@ -33,7 +33,7 @@ OPENAI_IMAGE_RESPONSES_MODEL="gpt-5.4"
 
 ## Workflow
 
-1. Clarify only if needed: prompt content, reference image(s), aspect ratio (`landscape`, `square`, `portrait`), and output location.
+1. Clarify only if needed: prompt content, reference image(s), aspect ratio (`landscape`, `square`, `portrait`) or an explicit `--size WIDTHxHEIGHT`, and output location.
 2. If the current agent runtime has an image generation tool and the user did not specify a custom endpoint, call it directly.
 3. If using a custom endpoint, run `scripts/generate_image.py`. When the user provides reference images, pass each one with `--input-image`.
 4. Verify the output exists and is a valid image (`file <path>` is enough for PNG/JPEG).
@@ -76,6 +76,8 @@ With `--input-image`, `images` mode calls `/v1/images/edits`; `responses` mode s
 - Responses host model env: `OPENAI_IMAGE_RESPONSES_MODEL`, default `gpt-5.4`
 - Output directory env: `GENERATE_IMAGES_OUTPUT_DIR`, fallback `IMAGE_OUTPUT_DIR`, default `/tmp/generate-images-cache`
 - Reference images via repeatable CLI flag: `--input-image SRC`
+- Aspect presets: `--aspect landscape|square|portrait` (defaults to `landscape` or `OPENAI_IMAGE_ASPECT`)
+- Explicit size bypass: `--size WIDTHxHEIGHT` (e.g. `--size 2048x1024`); overrides `--aspect` when both are given. The provider must accept the value — the script only validates `WxH` shape, not whether the provider supports that resolution.
 
 CLI flags override env vars:
 
