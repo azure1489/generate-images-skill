@@ -505,6 +505,114 @@ def _generate_responses_endpoint(
     }
 
 
+def _edit_responses_endpoint(
+    *,
+    base_url: str,
+    api_key: str,
+    prompt: str,
+    api_model: str,
+    quality: str,
+    size: str,
+    responses_model: str,
+    input_images: list,  # list of (raw_bytes, mime, filename)
+    output_dir: Optional[Path],
+) -> Dict[str, Any]:
+    content: list = []
+    for raw, mime, _fname in input_images:
+        b64 = base64.b64encode(raw).decode("ascii")
+        content.append({
+            "type": "input_image",
+            "image_url": f"data:{mime};base64,{b64}",
+        })
+    content.append({"type": "input_text", "text": prompt})
+
+    payload = {
+        "model": responses_model,
+        "store": False,
+        "stream": True,
+        "instructions": (
+            "You are an assistant that must fulfill image generation requests "
+            "by using the image_generation tool when provided. When the user "
+            "supplies reference images alongside the prompt, treat them as "
+            "authoritative source material for the image_generation tool call."
+        ),
+        "input": [{
+            "type": "message",
+            "role": "user",
+            "content": content,
+        }],
+        "tools": [{
+            "type": "image_generation",
+            "model": api_model,
+            "size": size,
+            "quality": quality,
+            "output_format": "png",
+            "background": "opaque",
+            "partial_images": 1,
+        }],
+        "tool_choice": {
+            "type": "allowed_tools",
+            "mode": "required",
+            "tools": [{"type": "image_generation"}],
+        },
+    }
+    _, raw, _ = _request_json(
+        "POST",
+        f"{base_url}/responses",
+        api_key=api_key,
+        payload=payload,
+        timeout=300,
+        accept="text/event-stream",
+    )
+
+    image_b64 = None
+    events: list = []
+    errors: list = []
+    for event_name, data_text in _iter_sse_events(raw):
+        if data_text == "[DONE]":
+            continue
+        try:
+            event = json.loads(data_text)
+        except Exception:
+            continue
+        event_type = event.get("type") or event_name
+        if event_type:
+            events.append(event_type)
+        if event_type == "response.image_generation_call.partial_image":
+            partial = event.get("partial_image_b64")
+            if isinstance(partial, str) and partial:
+                image_b64 = partial
+        elif event_type == "response.output_item.done":
+            item = event.get("item") or {}
+            if isinstance(item, dict) and item.get("type") == "image_generation_call":
+                result = item.get("result")
+                if isinstance(result, str) and result:
+                    image_b64 = result
+        elif event_type == "response.completed":
+            response = event.get("response") or {}
+            for item in response.get("output", []) if isinstance(response, dict) else []:
+                if isinstance(item, dict) and item.get("type") == "image_generation_call":
+                    result = item.get("result")
+                    if isinstance(result, str) and result:
+                        image_b64 = result
+        elif event_type in {"response.failed", "error"}:
+            errors.append(event)
+
+    if not image_b64:
+        raise ImageGenError(
+            "Responses endpoint returned no image_generation result",
+            body={"events_tail": events[-12:], "errors": errors[:2]},
+        )
+
+    path = _save_b64_image(image_b64, prefix=f"edit_{api_model}", output_dir=output_dir)
+    return {
+        "image": str(path),
+        "image_source": "responses_image_generation",
+        "events_tail": events[-12:],
+        "mode_used": "edit",
+    }
+
+
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate an image and save it to disk.")
     parser.add_argument("--prompt", required=True, help="Text prompt to render.")
