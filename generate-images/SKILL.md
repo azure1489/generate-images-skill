@@ -1,11 +1,11 @@
 ---
 name: generate-images
-description: Generate images from text prompts using the current agent's image generation tool when available, or a bundled OpenAI-compatible script. Use when the user asks to create, draw, render, generate, or test image generation; when routing through a custom API URL/API key; when using gpt-image-2 tiers; or when a provider requires Responses image_generation instead of /images/generations.
+description: Generate images from text prompts, optionally with reference images, using the current agent's image generation tool when available, or a bundled OpenAI-compatible script. Use when the user asks to create, draw, render, generate, edit, restyle, combine, or test image generation; when routing through a custom API URL/API key; when using gpt-image-2 tiers; or when a provider requires Responses image_generation instead of /images/generations.
 ---
 
 # Generate Images
 
-Use this skill to turn a text prompt into an image and save or return the image path/URL. Prefer the active image generation tool when the current agent runtime provides one and it is already configured. Use the bundled script when the user provides a custom OpenAI-compatible API URL/key, needs a repeatable CLI command, or the provider only supports the Responses `image_generation` tool.
+Use this skill to turn a text prompt, optionally with one or more reference images, into an image and save or return the image path/URL. Prefer the active image generation tool when the current agent runtime provides one and it is already configured. Use the bundled script when the user provides a custom OpenAI-compatible API URL/key, needs a repeatable CLI command, or the provider only supports the Responses `image_generation` tool.
 
 Never write API keys into repo files. Pass keys through environment variables for a single command or rely on the user's shell/config.
 
@@ -33,11 +33,36 @@ OPENAI_IMAGE_RESPONSES_MODEL="gpt-5.4"
 
 ## Workflow
 
-1. Clarify only if needed: prompt content, aspect ratio (`landscape`, `square`, `portrait`), and output location.
+1. Clarify only if needed: prompt content, reference image(s), aspect ratio (`landscape`, `square`, `portrait`), and output location.
 2. If the current agent runtime has an image generation tool and the user did not specify a custom endpoint, call it directly.
-3. If using a custom endpoint, run `scripts/generate_image.py`.
+3. If using a custom endpoint, run `scripts/generate_image.py`. When the user provides reference images, pass each one with `--input-image`.
 4. Verify the output exists and is a valid image (`file <path>` is enough for PNG/JPEG).
 5. Return the image path/URL plus the model, API mode, size, and any error if generation failed.
+
+## Image-to-Image
+
+Pass one or more reference images with `--input-image`. The flag accepts local file paths, `http(s)` URLs, or `data:` URLs, and can be repeated for multiple reference images.
+
+Single reference image:
+
+```bash
+python "$SKILL_DIR/scripts/generate_image.py" \
+  --prompt "Turn this into a watercolor postcard" \
+  --input-image ./photo.png \
+  --aspect square
+```
+
+Multiple reference images:
+
+```bash
+python "$SKILL_DIR/scripts/generate_image.py" \
+  --prompt "Place the character from the first image into the second scene" \
+  --input-image ./character.png \
+  --input-image https://example.com/scene.jpg \
+  --aspect landscape
+```
+
+With `--input-image`, `images` mode calls `/v1/images/edits`; `responses` mode sends the reference images as `input_image` blocks to the Responses `image_generation` tool. `auto` mode tries `images` first and falls back to `responses` for endpoint-unsupported errors.
 
 ## Script
 
@@ -50,6 +75,7 @@ OPENAI_IMAGE_RESPONSES_MODEL="gpt-5.4"
 - API mode env: `OPENAI_IMAGE_API_MODE` = `images`, `responses`, or `auto`
 - Responses host model env: `OPENAI_IMAGE_RESPONSES_MODEL`, default `gpt-5.4`
 - Output directory env: `GENERATE_IMAGES_OUTPUT_DIR`, fallback `IMAGE_OUTPUT_DIR`, default `/tmp/generate-images-cache`
+- Reference images via repeatable CLI flag: `--input-image SRC`
 
 CLI flags override env vars:
 
@@ -75,6 +101,8 @@ The script prints JSON:
   "size": "1024x1024"
 }
 ```
+
+Successful edit calls include `input_images` with the number of resolved reference images and `mode_used: "edit"`. If a reference image cannot be resolved, the script exits before calling the API and returns `error_type: "invalid_input_image"` with `input_images_requested`.
 
 ## Model Notes
 

@@ -1,12 +1,13 @@
 # generate-images
 
-A portable agent skill for turning text prompts into images. It prefers the host agent runtime's built-in image tool when one is available, and falls back to a bundled, dependency-light Python script that talks to any OpenAI-compatible image API (including providers that only expose the Responses `image_generation` tool).
+A portable agent skill for turning text prompts, optionally with reference images, into images. It prefers the host agent runtime's built-in image tool when one is available, and falls back to a bundled, dependency-light Python script that talks to any OpenAI-compatible image API (including providers that only expose the Responses `image_generation` tool).
 
 ## Features
 
 - Works across agent runtimes — Claude Code, Codex, Cursor, and any harness that loads file-based skills.
 - No SDK dependency. The bundled script uses only the Python standard library.
 - Supports both `/images/generations` and Responses `image_generation` endpoints, with an `auto` mode.
+- Supports image-to-image editing with text plus one or more reference images through the same script.
 - Configurable through environment variables or CLI flags; never writes API keys to disk.
 - Maps skill model tiers (`gpt-image-2-low|medium|high`) to provider `quality`.
 
@@ -105,6 +106,42 @@ The script prints a JSON result on success:
 }
 ```
 
+### Image-to-image
+
+Pass one or more reference images with `--input-image`. Sources can be local paths, `http(s)` URLs, or `data:` URLs.
+
+```bash
+OPENAI_IMAGE_API_KEY="..." \
+OPENAI_IMAGE_BASE_URL="https://provider.example/" \
+OPENAI_IMAGE_API_MODE="auto" \
+python generate-images/scripts/generate_image.py \
+  --prompt "Turn this product photo into a clean studio catalog image" \
+  --input-image ./product.png \
+  --aspect square
+```
+
+Repeat the flag for multi-image edits or composition:
+
+```bash
+OPENAI_IMAGE_API_KEY="..." \
+python generate-images/scripts/generate_image.py \
+  --prompt "Place the character from the first image into the second scene" \
+  --input-image ./character.png \
+  --input-image https://example.com/scene.jpg \
+  --aspect landscape
+```
+
+When `--input-image` is present, `images` mode calls `/v1/images/edits`; `responses` mode sends each reference image as a Responses `input_image` block. `auto` mode tries `images` first and falls back to `responses` for endpoint-unsupported errors.
+
+Successful edit responses include the normal JSON fields plus:
+
+```json
+{
+  "input_images": 1,
+  "mode_used": "edit"
+}
+```
+
 ## Configuration Reference
 
 | Env var | Default | Purpose |
@@ -118,6 +155,8 @@ The script prints a JSON result on success:
 | `GENERATE_IMAGES_OUTPUT_DIR` | falls back to `IMAGE_OUTPUT_DIR`, then `/tmp/generate-images-cache` | Where to save images |
 
 CLI flags override env vars. Run `python scripts/generate_image.py --help` for the full list.
+
+Reference images are intentionally CLI-only: use the repeatable `--input-image` flag instead of storing image paths or URLs in environment variables.
 
 ### Skill model tiers → OpenAI quality
 
@@ -232,6 +271,7 @@ A reusable prompt that codifies these rules is also available at [`install-gener
 
 - Never commit API keys. Pass them through environment variables for a single command, or rely on your shell/login config.
 - The bundled script does not log keys and writes only the generated image to disk.
+- Remote reference images are downloaded into memory for the request. The script does not save reference-image copies.
 
 ## License
 
