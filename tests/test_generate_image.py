@@ -2,6 +2,7 @@ import base64
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import conftest_path  # pyright: ignore[reportUnusedImport]
 import generate_image  # pyright: ignore[reportUnusedImport]
@@ -117,12 +118,8 @@ class ResolveInputImageDataUrl(unittest.TestCase):
         self.assertEqual(mime, "image/png")
 
 
-from unittest import mock
-import io
-
-
 class _FakeHttpResponse:
-    def __init__(self, body: bytes, content_type: str = "image/png"):
+    def __init__(self, body: bytes, content_type: str = ""):
         self._body = body
         self.headers = {"Content-Type": content_type}
 
