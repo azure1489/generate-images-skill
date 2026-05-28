@@ -364,6 +364,52 @@ def _generate_images_endpoint(
     raise ImageGenError("Images endpoint returned neither b64_json nor url", body=data)
 
 
+def _edit_images_endpoint(
+    *,
+    base_url: str,
+    api_key: str,
+    prompt: str,
+    api_model: str,
+    quality: str,
+    size: str,
+    input_images: list,  # list of (raw_bytes, mime, filename)
+    output_dir: Optional[Path],
+) -> Dict[str, Any]:
+    fields = {
+        "model": api_model,
+        "prompt": prompt,
+        "size": size,
+        "n": "1",
+        "quality": quality,
+    }
+    files = [("image", fname, raw, mime) for (raw, mime, fname) in input_images]
+    body, boundary = _build_multipart_body(fields, files)
+    _, raw_resp, _ = _request_multipart(
+        f"{base_url}/images/edits",
+        api_key=api_key,
+        body=body,
+        boundary=boundary,
+        timeout=300,
+    )
+    data = json.loads(raw_resp)
+    items = data.get("data") or []
+    if not items:
+        raise ImageGenError("Images edits endpoint returned no data", body=data)
+    first = items[0]
+    b64 = first.get("b64_json") if isinstance(first, dict) else None
+    image_url = first.get("url") if isinstance(first, dict) else None
+    if isinstance(b64, str) and b64:
+        path = _save_b64_image(b64, prefix=f"edit_{api_model}", output_dir=output_dir)
+        return {"image": str(path), "image_source": "b64_json", "mode_used": "edit"}
+    if isinstance(image_url, str) and image_url:
+        try:
+            path = _download_image(image_url, output_dir=output_dir)
+            return {"image": str(path), "image_source": "url_download", "url": image_url, "mode_used": "edit"}
+        except Exception:
+            return {"image": image_url, "image_source": "url", "mode_used": "edit"}
+    raise ImageGenError("Images edits endpoint returned neither b64_json nor url", body=data)
+
+
 def _generate_responses_endpoint(
     *,
     base_url: str,
