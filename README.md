@@ -106,6 +106,16 @@ The script prints a JSON result on success:
 }
 ```
 
+### Custom resolution
+
+The `--aspect {landscape,square,portrait}` presets map to `1536x1024`, `1024x1024`, and `1024x1536`. To request any other resolution your provider supports, use `--size WIDTHxHEIGHT`; it overrides `--aspect` when both are given. The script only validates the `WxH` shape — whether the provider accepts that resolution is up to the provider.
+
+```bash
+python generate-images/scripts/generate_image.py \
+  --prompt "Ultra-wide cinematic landscape of a desert highway at dusk" \
+  --size 2048x1024
+```
+
 ### Image-to-image
 
 Pass one or more reference images with `--input-image`. Sources can be local paths, `http(s)` URLs, or `data:` URLs.
