@@ -1,7 +1,7 @@
 import unittest
 
-import conftest_path  # noqa: F401  (side-effect: adds scripts/ to sys.path)
-import generate_image  # noqa: F401  (smoke-import only for now)
+import conftest_path  # pyright: ignore[reportUnusedImport]
+import generate_image  # pyright: ignore[reportUnusedImport]
 
 
 class SmokeImport(unittest.TestCase):
