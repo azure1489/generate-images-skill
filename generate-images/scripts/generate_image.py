@@ -42,8 +42,6 @@ SIZES = {
 
 def _sniff_image_mime(data: bytes) -> Optional[str]:
     """Return image MIME from magic bytes, or None if unknown."""
-    if len(data) < 3:
-        return None
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     if data.startswith(b"\xff\xd8\xff"):

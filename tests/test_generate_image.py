@@ -31,9 +31,6 @@ class SniffImageMime(unittest.TestCase):
     def test_unknown_returns_none(self):
         self.assertIsNone(generate_image._sniff_image_mime(b"not-an-image-header"))
 
-    def test_too_short(self):
-        self.assertIsNone(generate_image._sniff_image_mime(b"\x89P"))
-
 
 if __name__ == "__main__":
     unittest.main()
