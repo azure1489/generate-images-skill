@@ -136,18 +136,18 @@ In `generate-images/scripts/generate_image.py`, after the `SIZES` constant block
 ```python
 def _sniff_image_mime(data: bytes) -> Optional[str]:
     """Return image MIME from magic bytes, or None if unknown."""
-    if len(data) < 12:
-        return None
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     if data.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
     if data.startswith(b"GIF87a") or data.startswith(b"GIF89a"):
         return "image/gif"
-    if data[0:4] == b"RIFF" and data[8:12] == b"WEBP":
+    if len(data) >= 12 and data[0:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
     return None
 ```
+
+(Earlier draft had a single `if len(data) < 12: return None` guard at the top — that's wrong: it falsely returns None for valid JPEG/GIF inputs in the test set. Only WEBP needs the length check.)
 
 - [ ] **Step 4: Run tests to verify they pass**
 
