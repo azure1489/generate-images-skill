@@ -139,6 +139,32 @@ def _resolve_http_url(spec: str) -> Tuple[bytes, str, str]:
     return raw, mime, filename
 
 
+def _build_multipart_body(
+    fields: Dict[str, str],
+    files: list,  # list of (name, filename, raw_bytes, mime)
+) -> Tuple[bytes, str]:
+    boundary = "----generate-images-skill-" + uuid.uuid4().hex
+    sep = f"--{boundary}\r\n".encode("utf-8")
+    chunks: list = []
+    for k, v in fields.items():
+        chunks.append(sep)
+        chunks.append(
+            f'Content-Disposition: form-data; name="{k}"\r\n\r\n'.encode("utf-8")
+        )
+        chunks.append(str(v).encode("utf-8"))
+        chunks.append(b"\r\n")
+    for name, filename, raw, mime in files:
+        chunks.append(sep)
+        chunks.append(
+            f'Content-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+            f'Content-Type: {mime}\r\n\r\n'.encode("utf-8")
+        )
+        chunks.append(raw)
+        chunks.append(b"\r\n")
+    chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(chunks), boundary
+
+
 class ImageGenError(RuntimeError):
     def __init__(self, message: str, *, status: Optional[int] = None, body: Any = None):
         super().__init__(message)

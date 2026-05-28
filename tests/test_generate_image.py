@@ -169,5 +169,50 @@ class ResolveInputImageHttp(unittest.TestCase):
                 generate_image._resolve_input_image("https://example.com/x.bin")
 
 
+class BuildMultipartBody(unittest.TestCase):
+    def test_fields_and_files_present(self):
+        body, boundary = generate_image._build_multipart_body(
+            fields={"prompt": "hello", "n": "1"},
+            files=[("image", "a.png", b"\x89PNGdata", "image/png")],
+        )
+        self.assertTrue(boundary.startswith("----generate-images-skill-"))
+        text = body.decode("latin-1")  # safe for inspection
+        self.assertIn(f"--{boundary}\r\n", text)
+        self.assertIn('Content-Disposition: form-data; name="prompt"\r\n\r\nhello\r\n', text)
+        self.assertIn('Content-Disposition: form-data; name="n"\r\n\r\n1\r\n', text)
+        self.assertIn(
+            'Content-Disposition: form-data; name="image"; filename="a.png"\r\n'
+            'Content-Type: image/png\r\n\r\n',
+            text,
+        )
+        self.assertIn("\x89PNGdata\r\n", text)
+        self.assertTrue(text.endswith(f"--{boundary}--\r\n"))
+
+    def test_multiple_image_parts_use_same_field_name(self):
+        body, boundary = generate_image._build_multipart_body(
+            fields={"prompt": "x"},
+            files=[
+                ("image", "a.png", b"AAAA", "image/png"),
+                ("image", "b.jpg", b"BBBB", "image/jpeg"),
+            ],
+        )
+        text = body.decode("latin-1")
+        self.assertEqual(text.count('name="image"'), 2)
+        self.assertIn('filename="a.png"', text)
+        self.assertIn('filename="b.jpg"', text)
+        self.assertIn("AAAA", text)
+        self.assertIn("BBBB", text)
+
+    def test_binary_safe(self):
+        binary = bytes(range(256))
+        body, boundary = generate_image._build_multipart_body(
+            fields={},
+            files=[("image", "x.bin", binary, "application/octet-stream")],
+        )
+        # The body must contain the raw 256 distinct bytes uninterrupted.
+        marker = b'\r\n\r\n' + binary + b'\r\n'
+        self.assertIn(marker, body)
+
+
 if __name__ == "__main__":
     unittest.main()
