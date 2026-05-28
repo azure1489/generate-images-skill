@@ -630,6 +630,15 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
             or os.getenv("IMAGE_OUTPUT_DIR")
         ),
     )
+    parser.add_argument(
+        "--input-image",
+        action="append",
+        default=[],
+        metavar="SRC",
+        dest="input_image",
+        help="Reference image for image-to-image editing. Local path, http(s) URL, "
+             "or data: URL. Repeat for multiple reference images.",
+    )
     return parser.parse_args(argv)
 
 
@@ -648,32 +657,69 @@ def main(argv: list[str]) -> None:
     size = SIZES[args.aspect]
     output_dir = Path(args.output_dir).expanduser() if args.output_dir else None
 
+    try:
+        input_images = [_resolve_input_image(spec) for spec in args.input_image]
+    except ImageGenError as exc:
+        _print_json({
+            "success": False,
+            "error_type": "invalid_input_image",
+            "error": str(exc),
+            "input_images_requested": args.input_image,
+        }, exit_code=2)
+
+    editing = bool(input_images)
+
     modes = ["images", "responses"] if args.api_mode == "auto" else [args.api_mode]
     errors = []
     for mode in modes:
         try:
             if mode == "images":
-                generated = _generate_images_endpoint(
-                    base_url=base_url,
-                    api_key=args.api_key,
-                    prompt=args.prompt,
-                    api_model=args.api_model,
-                    quality=quality,
-                    size=size,
-                    output_dir=output_dir,
-                )
+                if editing:
+                    generated = _edit_images_endpoint(
+                        base_url=base_url,
+                        api_key=args.api_key,
+                        prompt=args.prompt,
+                        api_model=args.api_model,
+                        quality=quality,
+                        size=size,
+                        input_images=input_images,
+                        output_dir=output_dir,
+                    )
+                else:
+                    generated = _generate_images_endpoint(
+                        base_url=base_url,
+                        api_key=args.api_key,
+                        prompt=args.prompt,
+                        api_model=args.api_model,
+                        quality=quality,
+                        size=size,
+                        output_dir=output_dir,
+                    )
             else:
-                generated = _generate_responses_endpoint(
-                    base_url=base_url,
-                    api_key=args.api_key,
-                    prompt=args.prompt,
-                    api_model=args.api_model,
-                    quality=quality,
-                    size=size,
-                    responses_model=args.responses_model,
-                    output_dir=output_dir,
-                )
-            _print_json({
+                if editing:
+                    generated = _edit_responses_endpoint(
+                        base_url=base_url,
+                        api_key=args.api_key,
+                        prompt=args.prompt,
+                        api_model=args.api_model,
+                        quality=quality,
+                        size=size,
+                        responses_model=args.responses_model,
+                        input_images=input_images,
+                        output_dir=output_dir,
+                    )
+                else:
+                    generated = _generate_responses_endpoint(
+                        base_url=base_url,
+                        api_key=args.api_key,
+                        prompt=args.prompt,
+                        api_model=args.api_model,
+                        quality=quality,
+                        size=size,
+                        responses_model=args.responses_model,
+                        output_dir=output_dir,
+                    )
+            result = {
                 "success": True,
                 "provider": "openai-compatible",
                 "model": model,
@@ -684,7 +730,10 @@ def main(argv: list[str]) -> None:
                 "quality": quality,
                 "prompt": args.prompt,
                 **generated,
-            })
+            }
+            if editing:
+                result["input_images"] = len(input_images)
+            _print_json(result)
         except ImageGenError as exc:
             errors.append({
                 "api_mode": mode,
@@ -699,7 +748,7 @@ def main(argv: list[str]) -> None:
             errors.append({"api_mode": mode, "error": str(exc)})
             break
 
-    _print_json({
+    failure_payload = {
         "success": False,
         "provider": "openai-compatible",
         "model": model,
@@ -711,7 +760,10 @@ def main(argv: list[str]) -> None:
         "errors": errors,
         "error_type": "api_error",
         "error": errors[-1]["error"] if errors else "Image generation failed",
-    }, exit_code=1)
+    }
+    if editing:
+        failure_payload["input_images"] = len(input_images)
+    _print_json(failure_payload, exit_code=1)
 
 
 if __name__ == "__main__":
