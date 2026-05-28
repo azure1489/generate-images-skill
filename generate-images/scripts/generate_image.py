@@ -223,6 +223,38 @@ def _request_json(
         raise ImageGenError(f"Connection failed: {exc}") from exc
 
 
+def _request_multipart(
+    url: str,
+    *,
+    api_key: str,
+    body: bytes,
+    boundary: str,
+    timeout: int = 300,
+) -> Tuple[int, str, Dict[str, str]]:
+    req = Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read().decode("utf-8", errors="replace"), dict(resp.headers)
+    except HTTPError as exc:
+        body_text = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed: Any = json.loads(body_text)
+        except Exception:
+            parsed = body_text
+        raise ImageGenError(f"HTTP {exc.code}", status=exc.code, body=parsed) from exc
+    except URLError as exc:
+        raise ImageGenError(f"Connection failed: {exc}") from exc
+
+
 def _iter_sse_events(raw: str) -> Iterable[Tuple[Optional[str], str]]:
     for block in raw.split("\n\n"):
         event_name = None
